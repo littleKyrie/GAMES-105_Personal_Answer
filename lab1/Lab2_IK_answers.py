@@ -14,8 +14,17 @@ def part1_inverse_kinematics(meta_data, joint_positions, joint_orientations, tar
         joint_positions: 计算得到的关节位置，是一个numpy数组，shape为(M, 3)，M为关节数
         joint_orientations: 计算得到的关节朝向，是一个numpy数组，shape为(M, 4)，M为关节数
     """
+    max_iter = 100
+    threshold = 1e-2
     
+    end_joint = meta_data.end_joint
+    end_joint_id = meta_data.joint_name.index(end_joint)
+    root_joint = meta_data.root_joint
+    root_joint_id = meta_data.joint_name.index(root_joint)
     
+    for i in range(max_iter):
+        pass
+             
     return joint_positions, joint_orientations
 
 def part2_inverse_kinematics(meta_data, joint_positions, joint_orientations, relative_x, relative_z, target_height):

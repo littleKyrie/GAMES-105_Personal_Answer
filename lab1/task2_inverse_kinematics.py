@@ -19,7 +19,7 @@ class MetaData:
         
         输出：
             path: 各个关节的索引
-            path_name: 各个关节的名字
+            path_name: 各个关节的名字       
         Note: 
             如果root_joint在脚，而end_joint在手，那么此路径会路过RootJoint节点。
             在这个例子下path2返回从脚到根节点的路径，path1返回从根节点到手的路径。
