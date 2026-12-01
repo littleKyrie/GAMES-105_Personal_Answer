@@ -1,0 +1,22 @@
+# Apply to the repository root and every lab directory.
+# Keep pyproject.toml and uv.lock in version control.
+
+# Local Python version selection (consistent with lab3)
+.python-version
+
+# Local Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Local uv cache (when configured inside the repository)
+.uv-cache/
+
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

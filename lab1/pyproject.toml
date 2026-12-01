@@ -1,0 +1,9 @@
+[project]
+name = "games105-lab1"
+version = "0.1.0"
+requires-python = ">=3.8,<3.9"
+dependencies = [
+    "numpy==1.23.3",
+    "scipy==1.9.1",
+    "panda3d==1.10.12",
+]
