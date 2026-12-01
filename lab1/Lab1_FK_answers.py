@@ -30,9 +30,41 @@ def part1_calculate_T_pose(bvh_file_path):
     Tips:
         joint_name顺序应该和bvh一致
     """
-    joint_name = None
-    joint_parent = None
-    joint_offset = None
+    # Initialize the output variables.
+    joint_name = []
+    joint_parent = []
+    joint_offset = []
+    
+    # Read the bvh file and extract the joint information.
+    with open(bvh_file_path, 'r', encoding='utf-8') as f:
+        # Use a stack to keep track of the parent joints.
+        stack = []
+        
+        # Read the file line by line. 
+        for line in f:
+            tokens = line.split()
+            if (tokens[0] == "MOTION"):
+                break
+            elif (tokens[0] == "ROOT" or tokens[0] == "JOINT" or tokens[:2] == ["End", "Site"]):
+                if tokens[0] == "JOINT":
+                    name = tokens[1]
+                elif tokens[:2] == ["End", "Site"]:
+                    name = joint_name[stack[-1]] + "_end"
+                else:
+                    name = "RootJoint"
+                    
+                parent_index = stack[-1] if stack else -1
+                joint_parent.append(parent_index)
+                joint_name.append(name)
+                stack.append(len(joint_name) - 1)
+            elif (tokens[0] == "OFFSET"):
+                joint_offset.append([float(tokens[1]), float(tokens[2]), float(tokens[3])])
+            elif (tokens[0] == "}"):
+                stack.pop()
+            else: # HIERARCHY
+                continue
+    
+    joint_offset = np.array(joint_offset)
     return joint_name, joint_parent, joint_offset
 
 
@@ -48,8 +80,39 @@ def part2_forward_kinematics(joint_name, joint_parent, joint_offset, motion_data
         1. joint_orientations的四元数顺序为(x, y, z, w)
         2. from_euler时注意使用大写的XYZ
     """
-    joint_positions = None
-    joint_orientations = None
+    # The total number of Root + Joints + End Sites
+    num = len(joint_name)
+    
+    joint_positions = np.zeros((num, 3))
+    joint_orientations = np.zeros((num, 4))
+    
+    # index for traversing motion_data
+    cursor = 0
+    
+    for n in range(num):
+        parent_node = joint_parent[n]
+        
+        if joint_name[n] == "RootJoint":
+            # For Root
+            joint_positions[n] = motion_data[frame_id, cursor:cursor+3] + joint_offset[n]
+            orientation_matrix = R.from_euler('XYZ', motion_data[frame_id, cursor+3:cursor+6], degrees=True)
+            joint_orientations[n] = orientation_matrix.as_quat()
+            cursor += 6
+        
+        elif joint_name[n].endswith("_end"):
+            # For End Sites
+            joint_positions[n] = joint_positions[parent_node] + R.from_quat(joint_orientations[parent_node]).apply(joint_offset[n])
+            orientations_matrix = R.from_quat(joint_orientations[parent_node]) * R.identity()
+            joint_orientations[n] = orientations_matrix.as_quat()
+                 
+        else:
+            # For Joints
+            joint_positions[n] = joint_positions[parent_node] + R.from_quat(joint_orientations[parent_node]).apply(joint_offset[n])
+            local_rotation = R.from_euler('XYZ', motion_data[frame_id, cursor:cursor+3], degrees=True)
+            orientation_matrix = R.from_quat(joint_orientations[parent_node]) * local_rotation   
+            joint_orientations[n] = orientation_matrix.as_quat()
+            cursor += 3
+            
     return joint_positions, joint_orientations
 
 
@@ -63,5 +126,41 @@ def part3_retarget_func(T_pose_bvh_path, A_pose_bvh_path):
         两个bvh的joint name顺序可能不一致哦(
         as_euler时也需要大写的XYZ
     """
-    motion_data = None
+    T_name, T_parent, T_offset = part1_calculate_T_pose(T_pose_bvh_path)
+    A_name, A_parent, A_offset = part1_calculate_T_pose(A_pose_bvh_path)
+    
+    assert len(T_name) == len(A_name)
+    
+    # save the mapping between name and corresponding column index in motion_data
+    # RootJoint always has 6 channels from column 0 to 5
+    def get_joint_mapping(joint_name):
+        mapping = {"RootJoint": slice(3, 6)}
+        cursor = 6
+        
+        for name in enumerate(joint_name):
+            if name == "End Site":
+                continue
+            mapping[name] = slice(cursor, cursor + 3)
+            cursor += 3
+        
+        return mapping
+    T_mapping = get_joint_mapping(T_name)
+    A_mapping = get_joint_mapping(A_name)
+    
+    A_motion_data = load_motion_data(A_pose_bvh_path)
+    motion_data = np.zeros_like(A_motion_data)
+    
+    identity = R.identity()
+    basis_overrides = {
+        "LShoulder": R.from_euler('Z', -45, degrees=True),
+        "RShoulder": R.from_euler('Z', 45, degrees=True)
+    }
+    basis = []  
+    for name, parent in zip(T_name, T_parent):
+        if name not in A_mapping:
+            raise ValueError(f"Joint {name} not found in A-pose bvh file.")
+        inherited = identity if parent == -1 else basis[parent]
+        basis.append(inherited * basis_overrides.get(name, identity))
+        
+    
     return motion_data
